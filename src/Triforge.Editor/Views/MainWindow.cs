@@ -252,6 +252,7 @@ public sealed partial class MainWindow : Window
         }
         string broken = CheckSideFiles();
         _file = new GameDataFile(_data.DataPath);
+        InitializeClipboardIdentity();
         _maps = new OverworldMaps(_file);
         _ow = new OverworldPlaces(_file);
         _rm = new RoomEvents(_file);
@@ -310,6 +311,7 @@ public sealed partial class MainWindow : Window
     /// <summary>Opens a map: drawn by the game the first time, then kept (with its changes).</summary>
     public async Task Open(MapNode n)
     {
+        if (_clipboardApplying) { _state.Text = "Wait for the clipboard edit to finish before changing maps."; return; }
         int request = ++_request;
         if (_open != n) { LeaveAfter(); if (_mirrorView) { _mirrorView = false; _mirrorBonks = null; _map.Overlay = null; } _typeCell = null; if (n.Kind != MapKind.Area) _typesView = false; }
         if (_open != n) { _evCell = null; _chosenEvent = null; _chosenItem = null; _items = new(); _roomCell = null; _pieces = new(); _selEvents.Clear(); _selItems.Clear(); _selTiles = null; _map.Chosen = null; ResetLayers(); }
@@ -440,6 +442,7 @@ public sealed partial class MainWindow : Window
 
     private void SetBrush(int[,] b)
     {
+        _tilesheetBrushMap = null;
         _brush = b;
         SyncEdgeToggle();
         _map.HoverSize = (_tool == PaintTool.Surface && SurfaceSampleReady || _tool == PaintTool.Terrain && TerrainBrushRules.IsSample(b)) ? new PixelSize(3,3) : _tool is PaintTool.Pencil or PaintTool.Terrain ? new PixelSize(b.GetLength(1), b.GetLength(0)) : new PixelSize(1, 1);
@@ -1069,9 +1072,9 @@ public sealed partial class MainWindow : Window
         else if (e.Key == Key.O) { OpenBrowser(); e.Handled = true; }
         else if (e.Key == Key.Enter && _selEvents.Count == 1 && LeadsTo(_selEvents[0]) != null) { Travel(_selEvents[0]); e.Handled = true; }
         else if (e.Key == Key.M) { _ = EditTexts(); e.Handled = true; }
-        else if (e.Key == Key.C) { CopySelection(); e.Handled = true; }
-        else if (e.Key == Key.X) { CutSelection(); e.Handled = true; }
-        else if (e.Key == Key.V) { _ = Paste(_hoverCell ?? PasteHome()); e.Handled = true; }
+        else if (e.Key == Key.C) { CopyToClipboard(); e.Handled = true; }
+        else if (e.Key == Key.X) { CutToClipboard(); e.Handled = true; }
+        else if (e.Key == Key.V) { PasteFromClipboard(_hoverCell ?? PasteHome()); e.Handled = true; }
         else if (e.Key == Key.D) { _ = DuplicateSelection(); e.Handled = true; }
         else if (e.Key == Key.A) { SelectAll(); e.Handled = true; }
         else if (e.Key is Key.Up or Key.Down or Key.Left or Key.Right) { GoNeighbour(e.Key switch { Key.Up => 0, Key.Down => 1, Key.Left => 2, _ => 3 }); e.Handled = true; }

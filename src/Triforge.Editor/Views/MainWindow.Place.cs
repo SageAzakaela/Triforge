@@ -44,6 +44,7 @@ public sealed partial class MainWindow
     /// <summary>The Place tab: the palette of the map open, the search applied.</summary>
     private void BuildPalette()
     {
+        ValidateTilesheetBrush();
         bool sameMap = _open != null && _paletteFor == (_open.Kind, _open.Id);
         var offset = _paletteScroll.Offset;
         _paletteHost.Children.Clear();
@@ -58,6 +59,7 @@ public sealed partial class MainWindow
         bool area = OpenPaints, field = _open.Kind == MapKind.Field;
 
         bool events = _layer == EditLayer.Events;
+        if (!events) _paletteHost.Children.Add(TilesheetEntry());
         if (TerrainTools && !events && (area || room))
         {
             if (room) _paletteHost.Children.Add(ShapeButton());
@@ -532,8 +534,8 @@ public sealed partial class MainWindow
             b.Click += (_, _) => a();
             row.Children.Add(b);
         }
-        Act("Copy", "Ctrl+C", () => CopySelection());
-        Act("Cut", "Ctrl+X", CutSelection);
+        Act("Copy", "Ctrl+C", CopyToClipboard);
+        Act("Cut", "Ctrl+X", CutToClipboard);
         Act("Duplicate", "Ctrl+D", () => _ = DuplicateSelection());
         Act("Delete", "Del", () => DeleteSelection());
         if (_selTiles != null && _open?.Kind == MapKind.Area && _selEvents.Count + _selItems.Count == 0) Act("Keep as my object...", "In the palette's My objects, with a name", () => _ = KeepSelection());

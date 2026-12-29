@@ -10,7 +10,7 @@ namespace Triforge.Editor.Engine;
 /// each frame from his sheet, NMI_DoUpdates) the sheet's tile it came from. His sword, shield and items come from other
 /// graphics: shown, not changed here.
 /// </summary>
-public sealed class LinkFrame
+public sealed partial class LinkFrame
 {
     public int Width { get; init; }
     public int Height { get; init; }
@@ -63,7 +63,7 @@ public sealed class LinkFrame
 }
 
 /// <summary>A pose of Link (standing, walking, the sword...) and its pictures.</summary>
-public sealed class LinkPose
+public sealed partial class LinkPose
 {
     public string Name { get; init; }
     public List<LinkFrame> Frames { get; } = new();
@@ -79,6 +79,7 @@ public sealed class LinkModel
     public const int SheetBytes = 0x7000, Width = 128, Height = 448;
     public byte[] Indexes { get; set; }
     private byte[] _saved;
+    private Task<List<LinkPose>> _capturePoses;
     public int[] Gloves { get; set; }
     public int[] OriginalGloves { get; init; }
     public List<LinkPose> Poses { get; private set; }
@@ -144,7 +145,7 @@ public sealed class LinkModel
     /// Link played in the editor's game before his house's door with a sword and a shield (standing and walking each way,
     /// the sword each way, the spin attack), each picture he shows kept once, the game's state put back after.
     /// </summary>
-    public Task<List<LinkPose>> CapturePoses() => Poses != null ? Task.FromResult(Poses) : GameEngine.Run(() =>
+    public Task<List<LinkPose>> CapturePoses() => Poses != null ? Task.FromResult(Poses) : _capturePoses ??= GameEngine.Run(() =>
     {
         var poses = new List<LinkPose>();
         var ram = (byte[])g_ram.Clone();
@@ -230,7 +231,7 @@ public sealed class LinkModel
                     px32[(p.Y + yy) * w + p.X + xx] = GameSheets.FromSnes(colours[p.Pal * 16 + idx]);
                 }
         }
-        if (pose.Frames.Any(f => f.Width == w && f.Height == h && f.Pixels.AsSpan().SequenceEqual(px32))) return;
-        pose.Frames.Add(new LinkFrame { Width = w, Height = h, Pixels = px32, Pieces = placed, Colours = colours, SheetTiles = tiles });
+        pose.Record(new LinkFrame { Width = w, Height = h, Pixels = px32, Pieces = placed, Colours = colours, SheetTiles = tiles,
+            OriginX = (short)(link_x_coord - BG2HOFS_copy2) - left, OriginY = (short)(link_y_coord - BG2VOFS_copy2) - top });
     }
 }

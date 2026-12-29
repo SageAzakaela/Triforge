@@ -430,7 +430,7 @@ public sealed partial class MainWindow
         var clip = new Clip { From = _open.Name, FromRoom = room, Look = LookArea & 0x7f, Tileset = _open.Kind == MapKind.Field ? _project.Map(_open.Id)?.Tileset ?? 0 : 0 };
         if (_selTiles is { } tt && CanMoveTiles)
         {
-            var tiles = _work[OpenKey];
+            var tiles = Painted;
             clip.Tiles = new int[tt.Height, tt.Width];
             for (int y = 0; y < tt.Height; y++) for (int x = 0; x < tt.Width; x++) clip.Tiles[y, x] = tiles[tt.Y + y, tt.X + x];
             clip.TilesAt = new PixelPoint(tt.X - ox, tt.Y - oy);
@@ -496,15 +496,19 @@ public sealed partial class MainWindow
     }
 
     /// <summary>What was copied put with its top left on a cell of the map open (the map's cells); the things put chosen.</summary>
-    public async Task Paste(PixelPoint at, string label = "Paste ")
+    public Task Paste(PixelPoint at, string label = "Paste ") => PasteClip(_clip, at, label);
+
+    private async Task PasteClip(Clip clip, PixelPoint at, string label, SelectionPacket packet = null)
     {
-        var clip = _clip;
         if (clip == null || _open == null) { _state.Text = "Nothing copied yet."; return; }
         await _gate.WaitAsync();
+        Step step = null;
         try
         {
+            if (packet != null) ValidateClipboardTarget(packet, clip, at);
             bool room = InRoomObjects, area = _open.Kind == MapKind.Area;
-            var step = Begin(label + (clip.From == _open.Name ? "" : "from " + clip.From), ChoiceParts());
+            var parts = ChoiceParts().Select(p => UpperPainting && p == $"tiles:{OpenKey}" ? $"upper:{OpenKey}" : p);
+            step = Begin(label + (clip.From == _open.Name ? "" : "from " + clip.From), parts);
             var skipped = new List<string>();
             _selEvents.Clear(); _selItems.Clear(); _selTiles = null; _chosenItem = null; _chosenEvent = null;
             // the tiles: an area's only
@@ -513,15 +517,19 @@ public sealed partial class MainWindow
                 if (CanMoveTiles)
                 {
                     var put = await Taken(clip.Tiles, clip.Look, clip.Tileset);
-                    var tiles = _work[OpenKey];
+                    var tiles = Painted;
                     int w = tiles.GetLength(1), h = tiles.GetLength(0);
                     int x0 = at.X + clip.TilesAt.X, y0 = at.Y + clip.TilesAt.Y;
                     var changes = new List<(int, int, int)>();
                     for (int y = 0; y < clip.Tiles.GetLength(0); y++)
                         for (int x = 0; x < clip.Tiles.GetLength(1); x++)
-                            if (x0 + x >= 0 && y0 + y >= 0 && x0 + x < w && y0 + y < h && put[y, x] >= 0) changes.Add((x0 + x, y0 + y, put[y, x]));
-                    Apply(changes);
-                    if (!TilesIntoGame(step)) return;
+                            if (x0 + x >= 0 && y0 + y >= 0 && x0 + x < w && y0 + y < h && (put[y, x] >= 0 || UpperPainting)) changes.Add((x0 + x, y0 + y, put[y, x]));
+                    if (UpperPainting) ApplyUpper(changes); else Apply(changes);
+                    if (!UpperPainting)
+                    {
+                        if (packet != null) { TestClipboardBeforeStore?.Invoke(); StoreTiles(OpenKey, _work[OpenKey]); }
+                        else if (!TilesIntoGame(step)) return;
+                    }
                     int cx = Math.Clamp(x0, 0, w - 1), cy = Math.Clamp(y0, 0, h - 1);
                     _selTiles = new PixelRect(cx, cy, Math.Min(clip.Tiles.GetLength(1), w - cx), Math.Min(clip.Tiles.GetLength(0), h - cy));
                 }
@@ -545,7 +553,7 @@ public sealed partial class MainWindow
                     ScriptEvent s => Add(() =>
                     {
                         var n = CloneScript(s);
-                        n.Id = _book.Events.Select(v => v.Id).DefaultIfEmpty(0).Max() + 1;
+                        n.Id = _book.NewEventId();
                         n.Map = OpenMapKey; n.X = x; n.Y = y;
                         _book.Events.Add(n);
                         return new ScriptRef(n.Id);
@@ -578,9 +586,8 @@ public sealed partial class MainWindow
                         newItems.Add((RoomItemKind.Door, layer, w.Shape.Doors[layer].Count - 1));
                     }
                     return true;
-                });
+                }, failOnReject: packet != null);
             else if (!room && (clip.Objects.Count > 0 || clip.Places.Count > 0 || clip.Doors.Count > 0)) skipped.Add("a room's pieces (an area has none)");
-            End(step);
             await RefreshEvents(true);
             if (room) await RefreshItems();
             _selEvents.AddRange(_events.Where(e => made.Any(m => Equals(m, e.Source))));
@@ -588,7 +595,18 @@ public sealed partial class MainWindow
             _selItems.AddRange(newItems.Select(n => _items.FirstOrDefault(i => n.Item1 == i.Kind && n.Layer == i.Layer && n.Index == i.Index)).Where(i => i != null).Distinct());
             SyncChosen();
             _state.Text = (HasSelection ? $"Pasted: {SelectionName()}" : "Nothing could be pasted here")
-                + (skipped.Count > 0 ? $" (not here: {string.Join(", ", skipped.Distinct())})" : "") + ".";
+                + (skipped.Count > 0 ? $" (not here: {string.Join(", ", skipped.Distinct())})" : "") + "."
+                + (packet?.Doors.Count > 0 ? " Doors keep their original wall positions." : "");
+            End(step);
+            step = null;
+        }
+        catch when (packet != null && step != null)
+        {
+            await Revert(step);
+            ClearSelection();
+            await RefreshEvents(true);
+            if (InRoomObjects) await RefreshItems();
+            throw;
         }
         finally { _gate.Release(); }
 

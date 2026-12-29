@@ -1,3 +1,5 @@
+using Triforge.Modding;
+using Triforge.Api;
 using Avalonia.Controls;
 using Avalonia.VisualTree;
 using Avalonia.Interactivity;
@@ -12,6 +14,44 @@ internal static partial class SelfTest
         void Check(bool ok,string message){log((ok?"PASS ":"FAIL ")+message);if(!ok)throw new Exception(message);}
         void Pause()=>Pump(Task.Delay(120));
         void Click(Button b)=>b.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        if(Environment.GetCommandLineArgs().Contains("--destinations"))
+        {
+            var book=w.BookModel;
+            var e=new ScriptEvent{Id=book.NewEventId(),Name="Test gate",Map=EventBook.FieldKey(w.OpenNode.Id),X=8,Y=9};
+            e.Pages.Add(new EventPage{Commands={new(){Op="transfer",N=[3,w.OpenNode.Id,4,5,2,1]}}});
+            book.Events.Add(e);
+            string original=book.ToJson();
+            Click(w.OverviewTab);Pause();
+            var panelTest=w._overview;Pump(panelTest.Pending);Pause();
+            var v=panelTest.View;
+            var m=v.Selected;
+            var target=m.Destinations.Single(t=>t.Label.Contains("Test gate"));
+            var point=new Avalonia.Point((m.Box.X+target.At.X)*v.Scale+v.Offset.X,(m.Box.Y+target.At.Y)*v.Scale+v.Offset.Y);
+            Check(!v.PickEntrance(m,point),"Hidden entrance layer ignores clicks");
+            panelTest.GetVisualDescendants().OfType<CheckBox>().Single(c=>c.Content as string=="Entrances").IsChecked=true;
+            Check(v.PickEntrance(m,point) && v.Mark==target.At,"Pick a project transfer at the zoomed marker");
+            Pause();Snap(w,Path.Combine(folder,"destination.png"));
+            bool shown=false;
+            w.TestCommandWindow=dialog=>{shown=true;dialog.Show();Pause();dialog.TestCancel();};
+            var action=panelTest.GetVisualDescendants().OfType<Button>().First(b=>b.Content as string=="Change destination");
+            Click(action);Pump(panelTest.Pending);Pause();
+            w.TestCommandWindow=null;
+            Check(shown && book.ToJson()==original && w._overview==null,"Cancel leaves scripted route and source unchanged");
+            Click(w.OverviewTab);Pause();
+            var edit=w._overview;Pump(edit.Pending);Pause();
+            w.TestCommandWindow=dialog=>{
+                dialog.Show();Pause();
+                dialog.GetVisualDescendants().OfType<NumericUpDown>().First(n=>n.Value==4).Value=6;
+                dialog.TestOk();
+            };
+            Click(edit.GetVisualDescendants().OfType<Button>().First(b=>b.Content as string=="Change destination"));
+            Pump(edit.Pending);Pause();
+            w.TestCommandWindow=null;
+            Check(e.Pages.Last().Commands.Single().Arg(2)==6,"Change only the selected arrival");
+            Pump(w.UndoStep(true));Pause();
+            Check(w.BookModel.ToJson()==original,"Undo restores the project route");
+            w.BookModel.Events.RemoveAll(item=>item.Id==e.Id);
+        }
         var before=w.TestWorldJson();var events=w.BookModel.ToJson();var decor=w.DecorModel.ToJson();
         Click(w.OverviewTab);Pause();
         var panel=w._overview;Pump(panel.Pending);Pause();

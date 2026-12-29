@@ -39,6 +39,11 @@ public sealed partial class DatabaseWindow
 
     private Control AnimationsPage()
     {
+        Closed += (_, _) => AnPauseLink();
+        _anList.Items.Add(Group("Player"));
+        _anRows.Add(null);
+        _anList.Items.Add(new ListBoxItem { Content = "Link · whole frames", Padding = new Thickness(10, 4) });
+        _anRows.Add(LinkAnimationOwner);
         // the sprites by kind (as the Sprites tab), then the effects
         foreach (var (name, kinds) in kSpriteGroups)
         {
@@ -52,7 +57,7 @@ public sealed partial class DatabaseWindow
         _anRows.Add(null);
         foreach (var e in _sprites.Effects) { _anList.Items.Add(new ListBoxItem { Content = AnLine(e), Padding = new Thickness(10, 4) }); _anRows.Add(e); }
         _anList.SelectionChanged += (_, _) => { if (_anList.SelectedIndex >= 0 && _anRows[_anList.SelectedIndex] is { } o) _ = OpenLook(o); };
-        var left = Island("Sprites and effects", new Border { CornerRadius = new CornerRadius(0), ClipToBounds = true, Child = _anList }, fill: true);
+        var left = Island("Link, sprites and effects", new Border { CornerRadius = new CornerRadius(0), ClipToBounds = true, Child = _anList }, fill: true);
         left.Width = 260;
 
         _anEdit.PixelPressed += (p, right) => AnPress(p, right);
@@ -90,7 +95,10 @@ public sealed partial class DatabaseWindow
     /// <summary>A sprite or an effect opened: its look (or how to make one), its animations, the game's pictures.</summary>
     public async Task OpenLook(object owner)
     {
+        AnPauseLink();
+        _anTimer.Stop();
         _anOwner = owner;
+        if (ReferenceEquals(owner, LinkAnimationOwner)) { _anGame = new(); await AnOpenLink(); return; }
         _anGame = owner is SpriteEntry s ? await _sprites.Frames(s.Id) : new List<FramePicture>();
         if (_anOwner != owner) return;
         _anPicture = 0; _anAnim = 0; _anStep = 0;
@@ -112,6 +120,7 @@ public sealed partial class DatabaseWindow
     /// <summary>A look of its own made from the game's pictures (each its own animation, shown for it): nothing changes yet.</summary>
     public void MakeLook()
     {
+        if (_anOwner is not SpriteEntry and not EffectEntry) return;
         AnRemember();
         var m = new LookModel();
         if (_anGame.Count > 0)
@@ -149,12 +158,14 @@ public sealed partial class DatabaseWindow
 
     private void AnBuild()
     {
+        if (ReferenceEquals(_anOwner, LinkAnimationOwner)) { AnBuildLink(); return; }
         if (_anEdit.Parent is Border be) be.Child = null;   // (the editor and the preview go into new boxes)
         if (_anPreview.Parent is Border bp) bp.Child = null;
         _anCenter.Children.Clear();
         _anRight.Children.Clear();
         var look = Look;
         _anCenter.Children.Add(new TextBlock { Text = OwnerName + (look == null ? " · the game's look" : " · its own look"), Classes = { "title" }, FontSize = 15 });
+        _anCenter.Children.Add(Act("Import Aseprite...", () => _ = ImportAseprite(), "Preview .aseprite or .ase frames and tags, then add them to this look"));
         if (look == null)
         {
             _anTimer.Stop();
@@ -424,6 +435,7 @@ public sealed partial class DatabaseWindow
 
     private void AnTick()
     {
+        if (ReferenceEquals(_anOwner, LinkAnimationOwner)) { AnTickLink(); return; }
         var look = Look;
         if (look == null || look.Animations.Count == 0 || _tab != "Animations") return;
         var a = look.Animations[Math.Min(_anAnim, look.Animations.Count - 1)];

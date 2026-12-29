@@ -105,6 +105,7 @@ public sealed partial class MainWindow
             LeavePaint();
         }
         HideGenerators();
+        if(mode==0){ShowTab(SideTab.Place);BuildPalette();}
         if(mode==1)
         {
             if(!CanPaint && !InRoomObjects || EventsOn || _after || _typesView || _mirrorView)

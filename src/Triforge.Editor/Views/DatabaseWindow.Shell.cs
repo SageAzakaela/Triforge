@@ -202,6 +202,7 @@ public sealed partial class DatabaseWindow
     /// <summary>A category shown in the window's body.</summary>
     public void ShowCategory(string name)
     {
+        if (name != "Own looks") AnPauseLink();
         _cat = name;
         foreach (var (k, b) in _railItems)
         {

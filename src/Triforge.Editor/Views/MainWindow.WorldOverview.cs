@@ -65,6 +65,7 @@ public sealed partial class MainWindow
         internal Rect Box=new(x,y,width,height);
         internal readonly HashSet<int> Links=[];
         internal readonly List<Point> Doors=[];
+        internal readonly List<(Point At,string Label,Func<Task> Change)> Destinations=[];
         internal readonly List<string> Warnings=[];
         internal bool Open;
         internal Picture Coverage;
@@ -153,13 +154,51 @@ public sealed partial class MainWindow
             foreach(var m in world.Maps)
             {
                 bool field=m.Node?.Kind==MapKind.Field;
-                if(!field)foreach(var d in _ow.Entrances.Concat(_ow.Holes).Where(d=>d.Area==m.Id))
-                    m.Doors.Add(new(d.X+.5,d.Y+.5));
+                if(!field)
+                {
+                    foreach(var door in _ow.Entrances.Where(d=>d.Area==m.Id))AddDoor(door,false);
+                    foreach(var hole in _ow.Holes.Where(d=>d.Area==m.Id))AddDoor(hole,true);
+                }
+                void AddDoor(OverworldDoor d,bool hole)
+                {
+                    Point at=new(d.X+.5,d.Y+.5);
+                    m.Doors.Add(at);
+                    int room=(uint)d.Entrance<_tables.Entrances.Count?_tables.Entrances.Get(E+"rooms",d.Entrance):-1;
+                    bool valid=room>=0 && (room<MapCatalog.RoomCount || _ro.Has(room));
+                    string label=hole?"Hole":"Door";
+                    if(!valid)m.Warnings.Add($"{label} at {d.X}, {d.Y} has no valid room.");
+                    m.Destinations.Add((at,label+" → "+(valid?MapCatalog.Title(room):"Missing room"),()=>{
+                        StartLink(d,hole);
+                        return Task.CompletedTask;
+                    }));
+                }
                 string key=field?EventBook.FieldKey(m.Id):EventBook.MapKey(false,m.Id);
                 foreach(var ev in _book.Events.Where(e=>e.Map==key))
-                foreach(var c in ev.Pages.SelectMany(p=>p.Commands).Where(c=>c.Op=="transfer"))
+                foreach(var page in ev.Pages)
+                foreach(var c in page.Commands.Where(c=>c.Op=="transfer"))
                 {
-                    m.Doors.Add(new(ev.X+.5,ev.Y+.5));
+                    Point at=new(ev.X+.5,ev.Y+.5);
+                    m.Doors.Add(at);
+                    var name=ev.Pages.Count>1?$"{ev.Name} (page {ev.Pages.IndexOf(page)+1})":ev.Name;
+                    string destination=c.Arg(0)==3
+                        ? $"{_project.Map(c.Arg(1))?.Name??"Missing map"} ({c.Arg(2)}, {c.Arg(3)})"
+                        : EventCommands.Describe(c,_book);
+                    m.Destinations.Add((at,name+" → "+destination,async ()=>{
+                        int index=page.Commands.IndexOf(c);
+                        if(index<0 || !_book.Events.Contains(ev))return;
+                        var draft=c.Copy();
+                        if(!await EditCommand(this,draft,ev))return;
+                        if(draft.Arg(0)==3 && (_project.Map(draft.Arg(1)) is not {} map ||
+                            (uint)draft.Arg(2)>=map.Width || (uint)draft.Arg(3)>=map.Height))
+                        {
+                            _state.Text="Arrival outside the selected map. The original destination is unchanged.";
+                            return;
+                        }
+                        var step=Begin("Change destination",["book"]);
+                        page.Commands[index]=draft;
+                        End(step);
+                        await RefreshEvents(true);
+                    }));
                     if(c.Arg(0)!=3)continue;
                     if(_project.Map(c.Arg(1)) is not {} target){m.Warnings.Add($"{ev.Name} leads to a missing map.");continue;}
                     if((uint)c.Arg(2)>=target.Width || (uint)c.Arg(3)>=target.Height)
@@ -220,6 +259,7 @@ public sealed partial class MainWindow
         private readonly Func<Sheet,Task<(Picture art,Picture mask)>> _read;
         internal readonly ComboBox Picker=new(){Width=214};
         internal readonly Mosaic View=new();
+        private readonly ScrollViewer _inspector=new();
         private readonly StackPanel _details=new(){Spacing=9,Margin=new Thickness(15)};
         private readonly TextBlock _status=Note("");
         private int _version;
@@ -246,7 +286,7 @@ public sealed partial class MainWindow
             Layer("Connections",true,b=>View.Routes=b);
             Layer("Boundaries",true,b=>View.Edges=b);
             Layer("Names",true,b=>View.Names=b);
-            Layer("Entrances",false,b=>View.Doors=b);
+            Layer("Entrances",false,b=>{View.Doors=b;if(!b)View.Mark=null;if(View.World!=null)Inspect();});
             Layer("Collision",false,b=>View.Collision=b);
             PaintWorld.Click+=(_,_)=>Pending=OpenSketch();
             bar.Children.Add(PaintWorld);
@@ -261,15 +301,16 @@ public sealed partial class MainWindow
             Children.Add(Docked(bar,Dock.Top));
             _status.Margin=new Thickness(12,6);
             Children.Add(Docked(_status,Dock.Bottom));
-            Children.Add(Docked(new Border{Width=248,Background=Ui.Island,Child=new ScrollViewer{Content=_details}},Dock.Right));
+            _inspector.Content=_details;
+            Children.Add(Docked(new Border{Width=248,Background=Ui.Island,Child=_inspector},Dock.Right));
             Children.Add(View);
-            View.Changed=Inspect;View.Activate=Edit;
+            View.Changed=()=>{_inspector.Offset=default;Inspect();};View.Activate=Edit;
         }
         internal void Start()
         {
             if(Picker.SelectedIndex<0)return;
             Stop();var world=_worlds[Picker.SelectedIndex];
-            View.World=world;View.Selected=world.Maps.FirstOrDefault(m=>m.Node==_owner._open)??world.Maps.First();
+            View.Mark=null;View.World=world;View.Selected=world.Maps.FirstOrDefault(m=>m.Node==_owner._open)??world.Maps.First();
             PaintWorld.IsEnabled=false;
             View.Fit();Inspect();Pending=Load(world,_version);
         }
@@ -320,13 +361,46 @@ public sealed partial class MainWindow
             _owner.ShowEditor();
             if(m.Node!=_owner._open){_owner.HideGenerators();await _owner.Open(m.Node);_owner.ShowInTree(m.Node);}
         }
+        internal async Task ChangeDestination(Sheet m,Func<Task> change)
+        {
+            if(_owner._overview!=this || m.Node==null)return;
+            if(_owner.Shapes!=null || _owner._linkJob!=null || _owner._painting || _owner._picking)
+            {
+                _status.Text="Finish the current edit in Map Editor before changing a destination.";
+                return;
+            }
+            _owner.ShowEditor();
+            if(m.Node!=_owner._open)
+            {
+                _owner.HideGenerators();
+                await _owner.Open(m.Node);
+                if(m.Node!=_owner._open)return;
+                _owner.ShowInTree(m.Node);
+            }
+            if(_owner.CanEditEvents)await change();
+        }
         private void Inspect()
         {
             var m=View.Selected;var world=View.World;
             var items=_details.Children;items.Clear();
             void Heading(string text)=>items.Add(new TextBlock{Text=text,Foreground=Ui.Gold,FontWeight=FontWeight.SemiBold,TextWrapping=TextWrapping.Wrap});
-            Heading(m.Title);items.Add(Note($"{m.Box.Width} × {m.Box.Height} tiles   ·   {m.Doors.Distinct().Count()} entrances"));
+            int count=m.Doors.Distinct().Count();
+            Heading(m.Title);items.Add(Note($"{m.Box.Width} × {m.Box.Height} tiles   ·   {count} {(count==1?"entrance":"entrances")}"));
             if(m.Node!=null)items.Add(ActionButton("Edit map",()=>Edit(m)));
+            if(m.Destinations.Count>0)
+            {
+                Heading("Entrances");
+                items.Add(Note(View.Doors?"Select a gold dot or choose a destination below.":"Turn on Entrances to see these on the map."));
+                foreach(var entry in m.Destinations.OrderByDescending(d=>d.At==View.Mark))
+                {
+                    var p=entry.At;
+                    var label=$"{(int)p.X}, {(int)p.Y}  ·  {entry.Label}";
+                    items.Add(new TextBlock{Text=label,TextWrapping=TextWrapping.Wrap,Foreground=View.Mark==p?Ui.Gold:Ui.Muted});
+                    var change=ActionButton("Change destination",()=>Pending=ChangeDestination(m,entry.Change));
+                    ToolTip.SetTip(change,label);
+                    items.Add(change);
+                }
+            }
             Heading("Neighbors");
             var near=world.Maps.Where(t=>t!=m && (world.Grid && m.Touches(t) || m.Links.Contains(t.Id) || t.Links.Contains(m.Id))).ToList();
             foreach(var b in near)
@@ -351,6 +425,17 @@ public sealed partial class MainWindow
         internal Action Changed;
         internal Action<Sheet> Activate;
         internal bool Routes,Edges,Names,Doors,Collision;
+        internal Point? Mark;
+        internal bool PickEntrance(Sheet m,Point p)
+        {
+            if(!Doors || m.Destinations.Count==0)return false;
+            var box=Box(m);
+            var closest=m.Destinations.Select(d=>d.At).MinBy(Distance);
+            double Distance(Point at)=>new Vector(box.X+at.X*Scale-p.X,box.Y+at.Y*Scale-p.Y).Length;
+            if(Distance(closest)>8)return false;
+            Selected=m;Mark=closest;Changed?.Invoke();InvalidateVisual();
+            return true;
+        }
         internal double Scale=1;
         internal Vector Offset;
         internal Func<PixelPoint,bool,bool> BeginStroke;
@@ -375,6 +460,7 @@ public sealed partial class MainWindow
                 {
                     _brushing=true;e.Pointer.Capture(this);e.Handled=true;return;
                 }
+                if(m!=null && buttons.IsLeftButtonPressed && PickEntrance(m,p)){e.Handled=true;return;}
                 if(m!=null){Select(m,false);if(e.ClickCount==2){Activate(m);return;}}
                 _drag=p;e.Pointer.Capture(this);
             };
@@ -389,7 +475,7 @@ public sealed partial class MainWindow
         private Rect Box(Sheet m)=>new(m.Box.X*Scale+Offset.X,m.Box.Y*Scale+Offset.Y,m.Box.Width*Scale,m.Box.Height*Scale);
         internal void Select(Sheet m,bool center)
         {
-            Selected=m;if(center){Offset+=new Point(Bounds.Width/2,Bounds.Height/2)-Box(m).Center;_fit=false;}
+            Mark=null;Selected=m;if(center){Offset+=new Point(Bounds.Width/2,Bounds.Height/2)-Box(m).Center;_fit=false;}
             Changed();InvalidateVisual();
         }
         internal void Fit()
@@ -429,6 +515,8 @@ public sealed partial class MainWindow
             foreach(var m in World.Maps)
             {
                 var b=Box(m);if(!clip.Intersects(b))continue;
+                if(Doors && m==Selected && Mark is {} mark)
+                    dc.DrawEllipse(null,new Pen(Ui.Gold,2),new(b.X+mark.X*Scale,b.Y+mark.Y*Scale),8,8);
                 if(Doors)foreach(var p in m.Doors)dc.DrawEllipse(Ui.Gold,new Pen(Ui.Page,1.5),new(b.X+p.X*Scale,b.Y+p.Y*Scale),4,4);
                 if(m==Selected)dc.DrawRectangle(null,new Pen(Ui.Gold,3),b);
                 if(!Names || b.Width<44 || b.Height<27)continue;

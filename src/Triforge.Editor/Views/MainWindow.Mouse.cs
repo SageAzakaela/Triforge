@@ -404,9 +404,9 @@ public sealed partial class MainWindow
         // the things chosen (or the one under the mouse)
         if (!HasSelection || !InSelection(c)) ChooseUnder(c, add: false);
         bool chosen = HasSelection;
-        Item("Cut", () => CutSelection(), "Ctrl+X", chosen);
-        Item("Copy", () => CopySelection(), "Ctrl+C", chosen);
-        Item("Paste", () => _ = Paste(c), "Ctrl+V", _clip != null);
+        Item("Cut", CutToClipboard, "Ctrl+X", chosen);
+        Item("Copy", CopyToClipboard, "Ctrl+C", chosen);
+        Item("Paste", () => PasteFromClipboard(c), "Ctrl+V");
         Item("Duplicate", () => _ = DuplicateSelection(), "Ctrl+D", chosen);
         Item("Delete", () => DeleteSelection(), "Delete", chosen);
         Item("Select all", SelectAll, "Ctrl+A");

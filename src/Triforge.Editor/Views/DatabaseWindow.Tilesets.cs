@@ -54,6 +54,7 @@ public sealed partial class DatabaseWindow
                     new TextBlock { Text = "New tileset", Classes = { "title" }, FontSize = 24 },
                     new TextBlock { Text = "A picture of your own tiles, 16 x 16 pixels each, side by side (its width and height multiples of 16), in any colours. Each tile then gets its type here; a project map takes the tileset in its properties and paints its tiles from the palette. A transparent pixel shows the area's backdrop colour.", Foreground = Ui.Muted, TextWrapping = TextWrapping.Wrap },
                     make,
+                    Act("Import Tiled tileset...", () => _ = ImportTiledTileset(), "Preview a TSX, TSJ or JSON tileset and its collision types"),
                 },
             };
         }

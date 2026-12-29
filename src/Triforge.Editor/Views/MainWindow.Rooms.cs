@@ -410,7 +410,7 @@ public sealed partial class MainWindow
     }
 
     // (alsoRoom, alsoDo: another room changed in the same step - a door's other face)
-    private async Task RoomChangeNow(Func<Work, bool> change, string what = null, int alsoRoom = -1, Action alsoDo = null, bool includeBrushes = false)
+    private async Task RoomChangeNow(Func<Work, bool> change, string what = null, int alsoRoom = -1, Action alsoDo = null, bool includeBrushes = false, bool failOnReject = false)
     {
         if (!InRoomObjects) return;
         int room = _open.Id;
@@ -439,21 +439,25 @@ public sealed partial class MainWindow
         if (Enumerable.Range(0, 3).Any(l => w.Shape.Objects[l].Count > had.Objects[l].Count || w.Shape.Doors[l].Count > had.Doors[l].Count)
             && await GameEngine.RoomTablesFull(room, _props.Header(room), w.Shape) is { } full)
         {
+            if (failOnReject) throw new InvalidOperationException(full);
             _state.Text = full;
             return;
         }
         if (w.Shape.Objects.Sum(l => l.Count(RoomObjectBytes.IsChest)) > kMaxChests)
         {
+            if (failOnReject) throw new InvalidOperationException($"A room of the game has {kMaxChests} chests at most (the save file remembers {kMaxChests}).");
             _state.Text = $"A room of the game has {kMaxChests} chests at most (the save file remembers {kMaxChests}).";
             return;
         }
         if (w.Shape.Blocks.Count + w.Shape.Torches.Count > kMaxBlocksAndTorches)
         {
+            if (failOnReject) throw new InvalidOperationException($"A room has {kMaxBlocksAndTorches} blocks and torches at most, its pots counted with them.");
             _state.Text = $"A room has {kMaxBlocksAndTorches} blocks and torches at most, its pots counted with them.";
             return;
         }
         if (!_ro.Set(room, w.Shape))
         {
+            if (failOnReject) throw new InvalidOperationException("The game's table of blocks or torches is full: delete one (any room's) to free a place.");
             _state.Text = "The game's table of blocks or torches is full: delete one (any room's) to free a place.";
             return;
         }
