@@ -27,7 +27,7 @@ public sealed partial class MainWindow
             "In Stamp, drag the horizontal divider between tiles and maps. Press S to inspect, F4 to hide or show the inspector. Drag the inspector edge to resize it or choose Pop out for a separate window.",
             "Paint and Generate also offer Bar below. Pin favorite brushes in Paint. Use Tab to show or hide their settings. Return to Side panel for the full list.",
             "Help → Reset workspace layout restores the left dock and side panel. Your pins and map edits stay in place."),
-        new("Start", "Move around the map", "The same controls stay above the map in all four workflows.",
+        new("Start", "Move around the map", "The shared controls stay above the map in the authoring workflows.",
             "Use − and + to zoom, F or Ctrl+0 to fit the map. Ctrl+1 through Ctrl+8 select exact zoom levels. The grid button or Ctrl+G toggles tile lines. Events always show the grid.",
             "In Stamp or Paint hold Space and drag to pan. Click the map to return keyboard focus after editing a setting.",
             "Use View → Interface size to change the size of the editor itself. This is separate from map zoom."),
@@ -47,7 +47,7 @@ public sealed partial class MainWindow
         new("Stamp", "Grow a sampled terrain patch", "Use the original Stamp terrain brush to repeat a connected tile family without generating new art.",
             "Choose Stamp and F5. Find a patch with a center and eight matching border/corner tiles. Choose Terrain brush, then right-drag the 3 x 3 sample. A 5 x 3 sample can include inward corners.",
             "Drag on open ground to grow the patch. It joins neighboring tiles from the sample; Ctrl+Z undoes the whole stroke.",
-            "For dirt, lakes, cliffs and hills without sampling, switch to Paint instead. Use Tile style > Vanilla only to restrict new art to native tiles."),
+            "For dirt, lakes, cliffs and hills without sampling, switch to Paint instead. Use Tiles > Vanilla to restrict new art to native tiles."),
         new("Stamp", "Place and select sprites", "Use the sprite toolbar to see what you are placing. Objects do not multiply while you are trying to select them.",
             "Switch to Place events (F7), then click Enemies, People, Traps or Browse to open the thumbnail palette. Search for a name and choose a card. Native and custom variants appear together; unavailable sprites have an explanation.",
             "Click an empty map tile once. The Events layer opens automatically, and the tool returns to Select. Turn Repeat on only when placing several copies intentionally.",
@@ -82,14 +82,14 @@ public sealed partial class MainWindow
             "Try Blend on rough edges. Shuffle rearranges vegetation. Use Original to compare, then switch back to the preview to apply. Reroll and Previous are available for shuffling.",
             "If nothing changes, check which cells the tool can edit. Try a wider area and read the message above Apply. Protected cells may be skipped."),
         new("Build", "Place a building", "Build works on outside project fields. It selects the lower layer so you can place a footprint.",
-            "Choose Buildings, then House or Shop. Move the pointer over open ground. Click for a standard building or drag for a custom footprint.",
+            "Choose Prefabs, then Kakariko house or Kakariko shop. Move the pointer over open ground. Click for a standard building or drag for a custom footprint.",
             "Leave space at the entrance and avoid water, existing doors and blocked ground. Read the notice above Apply if placement fails.",
             "Inspect the roof, finish and height. Right-click to remove a placement from the draft. Apply when ready and try the doorway in Test play."),
         new("Build", "Pieces and crossings", "Use individual parts for custom architecture or place a crossing as a single feature.",
-            "Open Pieces. Drag to draw a wall or roof, then add details. Right-drag to remove pieces from the draft.",
-            "In Pieces choose a region: Castle, Village, Eastern Ruins, Death Mountain, Lost Woods, Desert, Lake & Wetlands or Dark World. Paint streets, repeat wall sections and place whole native-art objects. Right-drag a panel to lift the complete object.",
-            "Castle includes North, South, East and West wall faces, wide wall sections, and directional corners. Smart castle wall paints full-width native-scale architecture, turns and joins automatically; Rectangle creates a thick perimeter and a right-drag opens a gate. Use Buildings for native castle frontage or Pieces to draw a fortress and courtyard by hand. Regional pieces use art from your game; balconies and cliff facades are decorative, not new elevation or travel systems. Use Hills & ramps, linked buildings and Events for real elevation and travel.",
-            "Under Buildings choose Bridge for a water crossing or Tunnel for a passage through high ground. Leave clear walkable land at each end.",
+            "Open Parts. Drag to draw a wall or roof, then add details. Right-drag to remove pieces from the draft.",
+            "In Parts choose a region: Castle, Village, Eastern Ruins, Death Mountain, Lost Woods, Desert, Lake & Wetlands or Dark World. Paint streets, repeat wall sections and place whole native-art objects. Right-drag a panel to lift the complete object.",
+            "Castle includes North, South, East and West wall faces, wide wall sections, and directional corners. Smart castle wall paints full-width native-scale architecture, turns and joins automatically; Rectangle creates a thick perimeter and a right-drag opens a gate. Use Prefabs for native castle frontage or Parts to draw a fortress and courtyard by hand. Regional pieces use art from your game; balconies and cliff facades are decorative, not new elevation or travel systems. Use Hills & ramps, linked buildings and Events for real elevation and travel.",
+            "Under Prefabs choose Bridge for a water crossing or Tunnel for a passage through high ground. Leave clear walkable land at each end.",
             "Apply and walk the route from both sides. Inspect the approaches as well as the crossing itself."),
         new("Generate", "Preview a landscape", "Pick a generator by how much of the project you want to change.",
             "Wilderness works inside a drawn shape. Choose Rectangle and drag on an outside field. Review the result and change the settings before applying.",
@@ -117,7 +117,7 @@ public sealed partial class MainWindow
             "Stamp (B) applies the current sample; Erase (E) restores destination ground, with [ and ] to change its width. Select (V) returns to navigation. A drag is one undoable edit even when it crosses map borders.",
             "Right-click a destination for its map actions or linked interiors. Undo and Redo affect the real project maps. Paint world opens the existing procedural world sketch tools, and Save writes the project."),
         new("World", "Read World Overview", "See how your maps fit together and find gaps in travel routes.",
-            "Choose a world. Fit World frames the whole layout. Zoom in and select a map to see its neighbors and connection warnings.",
+            "Open World Overview from the top tabs or Pages menu. Choose a world. Fit World frames the whole layout. Zoom in and select a map to see its neighbors and connection warnings.",
             "Toggle names, boundaries, entrances and collision to check a crossing. Adjacent edges alone do not guarantee a walkable route.",
             "Double-click a map to open it. Check both ends of a connection and test the route in play."),
         new("Story", "Find original game interactions", "Explore all quests searches the whole world. Use the list above it to narrow the results to people, bosses, room puzzles, treasure, doors, text or story state.",
@@ -226,8 +226,8 @@ public sealed partial class MainWindow
             foreach(var expander in chapterGroups.Values)expander.IsExpanded=false;
             var headline=Text("Make your own adventure",30);headline.Classes.Add("title");
             var heroText=new StackPanel{Spacing=8,Children={new TextBlock{Text="WELCOME TO GD EDITOR",FontWeight=FontWeight.Bold,Foreground=Ui.Gold},headline, Text("Choose what you want to make. Learn one workflow at a time, then build it in the actual editor.",16)}};
-            var start=new Button{Content="Start a first-map walkthrough",Classes={"gold"},HorizontalAlignment=HorizontalAlignment.Left};
-            start.Click+=(_,_)=>OpenLearningLab("Start");heroText.Children.Add(start);
+            var start=new Button{Content="Start / resume the guided creator tour",Classes={"gold"},HorizontalAlignment=HorizontalAlignment.Left};
+            start.Click+=(_,_)=>{window.Close();StartTour();};heroText.Children.Add(start);
             var hero=new Border{Background=Ui.Island2,Padding=new Thickness(19),CornerRadius=new CornerRadius(12),BorderBrush=Ui.Line,BorderThickness=new Thickness(1),Child=heroText};
             page.Children.Add(hero);
             page.Children.Add(Text("Explore the tools",22));
@@ -272,7 +272,7 @@ public sealed partial class MainWindow
             if (CardFor(lesson.Section) is {} card)
             {
                 var demo = new Button { Name="GuideDemo", Content="Start a hands-on walkthrough", Classes={"gold"}, HorizontalAlignment=HorizontalAlignment.Stretch };
-                demo.Click+=(_,_)=>OpenLearningLab(lesson.Section); page.Children.Add(demo);
+                demo.Click+=(_,_)=>OpenLearningLab(lesson.Section,lesson.Title); page.Children.Add(demo);
                 var screenshot=new Button{Name="GuideShowScreenshot",Content="View actual editor screenshot"};screenshot.Click+=(_,_)=>ShowGuideScreenshot(card.Section,window);page.Children.Add(screenshot);
             }
             var actions = new WrapPanel { ItemSpacing = 6, LineSpacing = 6 };

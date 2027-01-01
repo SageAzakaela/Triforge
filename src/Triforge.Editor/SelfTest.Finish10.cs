@@ -8,7 +8,7 @@ using Triforge.Editor.Views;
 namespace Triforge.Editor;
 
 /// <summary>
-/// <c>--finish10</c> (the plan's phase 10, the finish): the guided tour (six bubbles, each inside the window beside what
+/// <c>--finish10</c> (the plan's phase 10, the finish): the guided tour (six course pages, each inside the window beside what
 /// it tells of, Escape ends it, kept seen), the keys (F1), plain words in the lists (no "Colours 29", no "Overlord 05"),
 /// the window and its dialogs at 1024 x 768 (nothing past their edges), times of opening a map and a card.
 /// </summary>
@@ -48,7 +48,7 @@ internal static partial class SelfTest
             inside &= b.X >= 0 && b.Y >= 0 && b.Right <= w.Bounds.Width && b.Bottom <= w.Bounds.Height;
             if (i < 5) { w.NextTourStep(); Settle(6); }
         }
-        Check("the tour: six bubbles, each inside the window", inside && w.TourStep == 5, string.Join("; ", places));
+        Check("the tour: six course pages, each inside the window", inside && w.TourStep == 5, string.Join("; ", places));
         w.EndTour(); Settle();
         Check("Escape / Skip ends it, kept seen", !w.TourShown && w.TestTourSeen, "");
 

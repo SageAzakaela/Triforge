@@ -1,0 +1,12 @@
+# Guided onboarding audit
+
+Baseline: GD Editor polish (PR #192, 1.15.0). The existing first-run eight bubbles describe Stamp-centric controls; they do not teach a complete project, offer stylistic choice, or expose the deeper studios. The visual guide has fourteen cards, but the walkthrough picker maps each to ONE lesson (not the selected reference lesson), routes all database lessons to Enemies, and sends every dungeon lesson into Overview rather than distinguishing room construction, navigation, or generation. The old first-map exercise only inspects a tile. Some lessons were already quite detailed but inaccessible as practice routes.
+
+## Curriculum
+* Welcome and workspace: project choice, fit/zoom, resizable dock layouts, undo, apply/save distinction. Choose preferred drawing approach without committing to a tile mode or locking another workflow.
+* Stamp: exact tiles, layers, sampling, native tiles, scratch, custom brushes and copy/paste; custom map art: PNG tileset, collision, map assignment and Stamp. Smart Paint: native/Native+/Expanded, path/lake/cliff, elevation and vegetation. Build: building footprints, regional pieces, interiors. Generate: terrain, worlds, villages, encounters, dungeons, previews and seeds. World Overview: direct edits and neighbor navigation.
+* Dungeons: room carving, layers, floors, objects/traps, linking doors, overview and puzzles. Event placement: real sprites, selections and secrets; Event Editor: pages, triggers, dialogue, commands, materials, conditions, movement. Campaign: flags, variables, shared events.
+* Database: shared vs local; Enemy Studio/variants, native behavior, traits, appearance and stats; Attack planner: melee/projectile, aim, control and preview; Item Maker: icons, behaviors, elemental effects, item rewards. Art and resources: sprites, animation, PNG, music/sounds, UI screens.
+* Testing: test draft versus entire project, start points, walkability, checks, export.
+
+Design: the first-run tour is a reusable course with a preferred drawing path, exact recipe selection, real screenshots and real-editor steps. Every chapter remains available to every style. Do not mutate a project, switch tile mode, create assets, or save on a learner's behalf. Optional guided actions open actual workspaces when safe, or explain prerequisites. User is in control of testing/applying. Keep this follow-up separate from #192 while it is under maintainer review.

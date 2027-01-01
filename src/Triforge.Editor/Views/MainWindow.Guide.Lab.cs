@@ -28,20 +28,22 @@ public sealed partial class MainWindow
         return GuideLessons.FirstOrDefault(l=>l.Title==title) ?? GuideLessons.First(l=>l.Section==section);
     }
 
-    private void OpenLearningLab(string section=null)
+    private void OpenLearningLab(string section=null,string topic=null)
     {
         if(_labWindow is {IsVisible:true})_labWindow.Close();
         var cards=GuideCards;
         var choice=new ComboBox{Name="LabChoice",ItemsSource=cards.Select(c=>c.Title).ToArray(),HorizontalAlignment=HorizontalAlignment.Stretch};
-        var panel=new StackPanel{Spacing=12};
+        var panel=new StackPanel{Spacing=12}; var recipes=new ComboBox{Name="LabRecipe",HorizontalAlignment=HorizontalAlignment.Stretch}; Lesson selected=null;
         var heading=new TextBlock{Text="Choose a walkthrough",FontSize=24,Classes={"title"},TextWrapping=TextWrapping.Wrap};
         var start=new Button{Name="LabLive",Content="Start in the real editor",Classes={"gold"},HorizontalAlignment=HorizontalAlignment.Stretch};
         var read=new Button{Name="LabRealEditor",Content="Read the full reference",HorizontalAlignment=HorizontalAlignment.Stretch};
-        string Current()=>cards[Math.Max(0,choice.SelectedIndex)].Section;
-        void Refresh()
+        string Current()=>cards[Math.Max(0,choice.SelectedIndex)].Section; Lesson thisRecipe()=>selected;
+        void Refresh(bool listChanged=false)
         {
             var card=cards[Math.Max(0,choice.SelectedIndex)];
-            var lesson=WalkthroughFor(card.Section);
+            var available=CourseLessons.Where(l=>l.Section==card.Section||l.Title==WalkthroughTopics.GetValueOrDefault(card.Section)).ToArray();
+            if(listChanged){var wanted=topic??WalkthroughFor(card.Section).Title; topic=null; recipes.ItemsSource=available.Select(l=>l.Title).ToArray();recipes.SelectedIndex=Math.Max(0,Array.FindIndex(available,l=>l.Title==wanted));}
+            var lesson=available[Math.Clamp(recipes.SelectedIndex,0,available.Length-1)];selected=lesson;
             panel.Children.Clear();
             var goal=new TextBlock{Text=lesson.Title,FontSize=21,FontWeight=FontWeight.Bold,TextWrapping=TextWrapping.Wrap};
             var screenshot=new Button{Name="LabShowScreenshot",Content="View full editor screenshot",HorizontalAlignment=HorizontalAlignment.Stretch};screenshot.Click+=(_,_)=>ShowGuideScreenshot(card.Section,_labWindow);
@@ -51,10 +53,10 @@ public sealed partial class MainWindow
             panel.Children.Add(new Border{Background=Ui.Island,CornerRadius=new CornerRadius(8),Padding=new Thickness(13),Child=new StackPanel{Spacing=6,Children={new TextBlock{Text="FIRST ACTION",Foreground=Ui.Brush(card.Accent),FontWeight=FontWeight.Bold},first}}});
             panel.Children.Add(new TextBlock{Text="You'll use the actual editor. Follow the small on-screen guide, and use Undo or Cancel if you're experimenting. Practice on a spare project when making changes.",Foreground=Ui.Muted,FontSize=13,TextWrapping=TextWrapping.Wrap});
         }
-        choice.SelectionChanged+=(_,_)=>Refresh();
+        choice.SelectionChanged+=(_,_)=>Refresh(true); recipes.SelectionChanged+=(_,_)=>{if(recipes.SelectedIndex>=0)Refresh();};
         read.Click+=(_,_)=>{string selected=Current();_labWindow.Close();OpenGuide(selected);};
-        start.Click+=(_,_)=>{string selected=Current();_labWindow.Close();GuideWindow?.Close();WalkthroughAction=BeginRealWalkthrough(selected);};
-        var content=new StackPanel{Spacing=12, Margin=new Thickness(22),Children={heading,new TextBlock{Text="Learn a feature by using it, one action at a time.",Foreground=Ui.Muted,TextWrapping=TextWrapping.Wrap},choice,panel}};
+        start.Click+=(_,_)=>{string selected=Current();var recipe= thisRecipe();_labWindow.Close();GuideWindow?.Close();WalkthroughAction=BeginRealWalkthrough(selected,recipe);};
+        var content=new StackPanel{Spacing=12, Margin=new Thickness(22),Children={heading,new TextBlock{Text="Learn a feature by using it, one action at a time.",Foreground=Ui.Muted,TextWrapping=TextWrapping.Wrap},choice,recipes,panel}};
         var footer=new StackPanel{Spacing=7,Margin=new Thickness(12),Children={start,read}};
         var layout=new DockPanel{Children={Docked(footer,Dock.Bottom),new ScrollViewer{Content=content,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled}}};
         _labWindow=new Window{Title="GD Editor • Guided walkthroughs",Width=560,Height=650,MinWidth=390,MinHeight=350,WindowStartupLocation=WindowStartupLocation.CenterOwner,ShowInTaskbar=false,Content=layout};
@@ -65,10 +67,10 @@ public sealed partial class MainWindow
     }
 
     internal Task WalkthroughAction=Task.CompletedTask;
-    private async Task BeginRealWalkthrough(string section)
+    private async Task BeginRealWalkthrough(string section,Lesson chosen=null)
     {
         _endPractice?.Invoke();_coachWindow?.Close();
-        if(section is "Start" or "Stamp" or "Paint" or "Build" or "Generate" or "Events")
+        if((chosen==null||chosen.Title==WalkthroughFor(section).Title) && (section is "Start" or "Stamp" or "Paint" or "Build" or "Generate" or "Events"))
         {
             ShowEditor();
             await ChangeWorkspace(section switch{"Paint"=>1,"Generate"=>2,"Build"=>3,"Events"=>4,_=>0});
@@ -76,16 +78,21 @@ public sealed partial class MainWindow
             StartPractice(section switch{"Start"=>"Stamp","Stamp"=>"Stamp tiles","Events"=>"Placement",_=>section});
             return;
         }
-        var lesson=WalkthroughFor(section);
+        var lesson=chosen??WalkthroughFor(section);
         ShowWalkthroughCoach(lesson,section);
         if(section=="World")ShowOverview();
         else if(section=="Maps")await EnterDungeonOverview();
         else if(section=="Campaign")ShowCampaign();
-        else if(section is "Enemies" or "Attacks" or "Art" or "Database")await EditDatabase();
+        else if(section is "Enemies" or "Attacks" or "Art" or "Database")
+        {
+            var chapter=Course.FirstOrDefault(c=>c.Topics.Contains(lesson.Title));
+            string category=chapter==null?"Enemies":CourseDatabaseCategory(chapter,lesson)??"Enemies";
+            await EditDatabase(category,0);
+        }
         else ShowEditor();
     }
 
-    private void ShowWalkthroughCoach(Lesson lesson,string section)
+    private void ShowWalkthroughCoach(Lesson lesson,string section,Action returnToCourse=null)
     {
         var card=CardFor(section);
         int step=0;
@@ -93,26 +100,28 @@ public sealed partial class MainWindow
         var instruction=new TextBlock{Name="CoachInstruction",FontSize=17,TextWrapping=TextWrapping.Wrap,LineHeight=24};
         var previous=new Button{Name="CoachPrevious",Content="Previous"};
         var next=new Button{Name="CoachNext",Content="Next action",Classes={"gold"}};
-        var done=new Button{Content="Close walkthrough"};
+        var done=new Button{Name="CoachClose",Content=returnToCourse==null?"Close walkthrough":"Return to course"};
         var actions=new WrapPanel{ItemSpacing=8,LineSpacing=6,Children={previous,next,done}};
         var content=new StackPanel{Spacing=12,Margin=new Thickness(16),Children={
             new TextBlock{Text=lesson.Title,FontSize=20,Classes={"title"},TextWrapping=TextWrapping.Wrap},
             GuidePicture(card,62),progress,
             new ProgressBar{Name="CoachBar",Minimum=0,Maximum=lesson.Steps.Length,Height=6},
             new Border{Background=Ui.Island2,CornerRadius=new CornerRadius(9),Padding=new Thickness(12),Child=instruction},
-            new TextBlock{Text="Do this in the real editor, then click Next action. Nothing is edited automatically.",Foreground=Ui.Muted,TextWrapping=TextWrapping.Wrap,FontSize=12},actions}};
-        var bar=(ProgressBar)content.Children[3];
-        void Refresh(){progress.Text=$"ACTION {step+1} OF {lesson.Steps.Length}";bar.Value=step+1;instruction.Text=lesson.Steps[step];previous.IsEnabled=step>0;next.Content=step+1==lesson.Steps.Length?"Finish":"Next action";}
+            new TextBlock{Text="Do this in the real editor, then click Next action. Nothing is edited automatically. If the database is open, close it to return to the course.",Foreground=Ui.Muted,TextWrapping=TextWrapping.Wrap,FontSize=12}}};
+        var bar=(ProgressBar)content.Children[3]; actions.Margin=new Thickness(12,6,12,12);
+        var body=new DockPanel{Children={Docked(actions,Dock.Bottom),new ScrollViewer{Content=content,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled}}};
+        void Refresh(bool listChanged=false){progress.Text=$"ACTION {step+1} OF {lesson.Steps.Length}";bar.Value=step+1;instruction.Text=lesson.Steps[step];previous.IsEnabled=step>0;next.Content=step+1==lesson.Steps.Length?"Finish":"Next action";}
         previous.Click+=(_,_)=>{step=Math.Max(0,step-1);Refresh();};
-        next.Click+=(_,_)=>{if(step+1>=lesson.Steps.Length)_coachWindow?.Close();else{step++;Refresh();}};
-        done.Click+=(_,_)=>_coachWindow?.Close();
+        void Finish(){_coachWindow?.Close();returnToCourse?.Invoke();}
+        next.Click+=(_,_)=>{if(step+1>=lesson.Steps.Length)Finish();else{step++;Refresh();}};
+        done.Click+=(_,_)=>Finish();
         // A separate non-modal window also works beside the modal Database.
         var coach=_coachWindow=new Window{Title="GD Editor • Walkthrough coach",Width=390,Height=460,MinWidth=320,MinHeight=300,ShowInTaskbar=true,WindowStartupLocation=WindowStartupLocation.Manual,
-            Position=new PixelPoint(((Window)this).Position.X+24,((Window)this).Position.Y+90),Content=new ScrollViewer{Content=content,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled}};
+            Topmost=returnToCourse!=null,Position=new PixelPoint(((Window)this).Position.X+(int)Math.Max(24,Width-430),((Window)this).Position.Y+90),Content=body};
         EventHandler editorClosed=(_,_)=>coach.Close();
         Closed+=editorClosed;
-        coach.Closed+=(_,_)=>{Closed-=editorClosed;if(_coachWindow==coach)_coachWindow=null;};
-        TitleChrome.Dialog(coach);FitGenerator(coach);
+        coach.Closed+=(_,_)=>{Closed-=editorClosed;if(_coachWindow==coach){_coachWindow=null;if(returnToCourse!=null)_endPractice?.Invoke();}};
+        TitleChrome.Dialog(coach);
         Refresh();coach.Show();
     }
 }

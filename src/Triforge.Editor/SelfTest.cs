@@ -68,7 +68,7 @@ internal static partial class SelfTest
                     File.WriteAllText(Path.Combine(dir, Modding.WorldBook.FileName), kOneField.Replace("KIND", "Empty"));
                 if (Environment.GetCommandLineArgs().Contains("--tilesfrom") || Environment.GetCommandLineArgs().Contains("--secrets"))   // (beside the game's maps)
                     File.WriteAllText(Path.Combine(dir, Modding.WorldBook.FileName), kOneField.Replace("KIND", "Game"));
-                if (Environment.GetCommandLineArgs().Any(a => a is "--learning-gallery-blank" or "--arrange" or "--corrections" or "--campaignstudio" or "--eventworkflow" or "--eventdraft" or "--inventorydungeon-blank" or "--placementtools-blank" or "--itemeffects-blank" or "--roompaint-blank" or "--roomfinish-blank"))
+                if (Environment.GetCommandLineArgs().Any(a => a is "--creator-onboarding" or "--learning-gallery-blank" or "--arrange" or "--corrections" or "--campaignstudio" or "--eventworkflow" or "--eventdraft" or "--inventorydungeon-blank" or "--placementtools-blank" or "--itemeffects-blank" or "--roompaint-blank" or "--roomfinish-blank"))
                     File.WriteAllText(Path.Combine(dir, Modding.WorldBook.FileName), kOneField.Replace("KIND", "Empty"));
             }
             if (Environment.GetCommandLineArgs().Contains("--layers"))
@@ -80,6 +80,7 @@ internal static partial class SelfTest
             var w = new MainWindow(new GameDataChoice("A Link to the Past", "", assets)) { Width = 1400, Height = 860 };
             w.Show();
             Pump(w.Ready);
+            if (Environment.GetCommandLineArgs().Contains("--creator-onboarding")) { CreatorOnboardingTest(w,folder,Log);w.Close();return 0; }
             if (Environment.GetCommandLineArgs().Any(a=>a is "--learning-gallery" or "--learning-gallery-blank")) { LearningLabTest(w,folder,Log);w.Close();return 0; }
             if (Environment.GetCommandLineArgs().Contains("--compact-stamp")) { CompactStampTest(w,folder,Log); w.Close(); return 0; }
             if (Environment.GetCommandLineArgs().Contains("--stamp-scratch")) { StampScratchTest(w,folder,Log); w.Close(); return 0; }

@@ -8,7 +8,7 @@ public sealed partial class MainWindow
         ["Start", "Stamp", "Paint", "Build", "Generate", "World", "Maps", "Events", "Campaign", "Enemies", "Attacks", "Art", "Database", "Testing", "Troubleshooting", "Finish", "Story", "Command reference"];
 
     private static IEnumerable<Lesson> FullGuide(bool legacy) => Lessons.Where(l => legacy || l.Section != "Story")
-        .Concat(CampaignLessons).Concat(StudioLessons)
+        .Concat(CampaignLessons).Concat(StudioLessons).Concat(CourseExtras)
         .GroupBy(l => (l.Section, l.Title)).Select(g => g.Last())
         .OrderBy(l => Array.IndexOf(GuideSections, l.Section))
         .Concat(CommandLessons());

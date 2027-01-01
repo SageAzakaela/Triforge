@@ -1134,7 +1134,7 @@ public sealed partial class MainWindow : Window
         if (TourShown)
         {
             if (e.Key == Key.Escape) EndTour();
-            else if (e.Key is Key.Enter or Key.Right or Key.Space) NextTourStep();
+            else if (e.Source is Button or ComboBox or TextBox || e.Key is Key.Tab or Key.Up or Key.Down) return; else if (e.Key == Key.Right) NextTourStep();
             e.Handled = true;
             return;
         }
